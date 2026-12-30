@@ -87,13 +87,13 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { YUZUKLER, TASLAR, tasYap } from "./yuzukler.js";
+import { ortamlariKur, metalYap } from "./metal.js";
 import { sesKur } from "./sesler.js";
 import { sahneleriKur, GURULTU } from "./katmanlar.js";
 
@@ -125,10 +125,7 @@ const kis = (x) => Math.min(1, Math.max(0, x)), S = (a, b, x) => { x = kis((x - 
 // ---------- sahne ----------  (z = 0 düzleminde görünen yükseklik 1 birimdir)
 const cizer = new THREE.WebGLRenderer({ canvas: $("#tuval"), antialias: false }); cizer.toneMapping = THREE.ACESFilmicToneMapping; cizer.toneMappingExposure = 0.85;
 const sahne = new THREE.Scene(), kamera = new THREE.PerspectiveCamera(30, 1, 0.05, 80); kamera.position.z = 0.5 / Math.tan(Math.PI / 12);
-const pmrem = new THREE.PMREMGenerator(cizer), oda = new THREE.Scene(); oda.background = new THREE.Color(0.035, 0.035, 0.04);
-for (const [x, y, z, en, boy, g] of [[3, 5, 3, 3, 3, 9], [-5, 2, 2, 1.6, 5, 7], [1, 3, -5, 5, 1.4, 6], [5, -1, -1, 1.2, 4, 4], [-1, -4, 3, 4, 1.2, 2.5], [0, 1, 6, 1, 4, 3]]) {
-  const p = new THREE.Mesh(new THREE.PlaneGeometry(en, boy), new THREE.MeshBasicMaterial({ color: new THREE.Color(g, g, g), side: THREE.DoubleSide })); p.position.set(x, y, z); p.lookAt(0, 0, 0); oda.add(p); }
-const kontrast = pmrem.fromScene(oda, 0.02).texture, yumusak = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+const ortamHazir = ortamlariKur(cizer); let ortam = null;      // metal.js: her sahnenin yansıması
 const ustIsik = new THREE.DirectionalLight(0xffe2c0, 0.9), alevIsik = new THREE.DirectionalLight(0xff5a14, 0), onIsik = new THREE.DirectionalLight(0xffd9a0, 0.5);
 ustIsik.position.set(0.3, 0.8, 0.6); alevIsik.position.set(0, -0.8, 0.5); onIsik.position.set(-0.2, 0.2, 1); sahne.add(ustIsik, alevIsik, onIsik);
 const yazitIsik = new THREE.PointLight(0xff6a1c, 0, 0, 1); sahne.add(yazitIsik);      // sonda Tek Yüzük ötekileri aydınlatır
@@ -204,15 +201,16 @@ const DIKEY = {
   insan: Object.fromEntries(["insan-1", "insan-2", "insan-3", "insan-4", "insan-8", "insan-5", "insan-6", "insan-7", "insan-9"].map((k, i) => [k, [((i % 3) - 1) * 0.62, 0.13 - Math.floor(i / 3) * 0.165, k === "insan-8" ? 0.30 : 0.27]])) };
 const yukle = async (dosya, kalan = 3) => { try { return await yukleyici.loadAsync(dosya); } catch (e) { if (!kalan) throw e; await new Promise((r) => setTimeout(r, 700 * (4 - kalan))); return yukle(dosya, kalan - 1); } };      // bağlantı koparsa yeniden dener
 const Y = {}; let tek = null, kor = null; const altin = new THREE.Color(1, 0.71, 0.29), komur = new THREE.Color(0.2, 0.012, 0);
+const SAHNE = { tek: "ates", elf: "elf", cuce: "cuce", insan: "insan" };
 function hazirla(k, gltf) {
   const ic = gltf.scene, kutu = new THREE.Box3().setFromObject(ic), orta = kutu.getCenter(new THREE.Vector3()), b = kutu.getSize(new THREE.Vector3()), taslar = [], metaller = new Map();
   ic.position.sub(orta); const donen = new THREE.Group(), dis = new THREE.Group(); donen.add(ic); dis.add(donen); dis.visible = false; sahne.add(dis);
   ic.traverse((o) => { if (!o.isMesh) return; if (o.material.name === "Kor") { kor = o; o.material.transparent = true; } else if (TASLAR[o.material.name]) taslar.push(o);
-    if (o.material.isMeshStandardMaterial) { o.material.envMap = k === "kor-halka" ? yumusak : kontrast; o.material.envMapIntensity = { tek: 0.55, cuce: 1.25, insan: 1.05, elf: 1 }[YUZUKLER[k].grup]; metaller.set(o.material, o.material.envMapIntensity); } });
-  taslar.forEach((o) => tasYap(o, TASLAR[o.material.name]));
+    if (o.material.isMeshStandardMaterial) { metalYap(o, ortam[SAHNE[YUZUKLER[k].grup]]); o.material.envMap ??= ortam.ates.metal; o.material.envMapIntensity = { tek: 1, cuce: 1.15, insan: 1.1, elf: 1.3 }[YUZUKLER[k].grup]; metaller.set(o.material, o.material.envMapIntensity); } });
+  const yuva = [...metaller.keys()][0]?.color ?? new THREE.Color(1, 1, 1); taslar.forEach((o) => tasYap(o, TASLAR[o.material.name], ortam[SAHNE[YUZUKLER[k].grup]].kup, new THREE.Vector3(yuva.r, yuva.g, yuva.b), YUZUKLER[k].grup === "cuce" ? 1.7 : 1));
   return { dis, donen, metaller, olcek: 1 / Math.max(b.x, b.y, b.z), a: 0, v: 0, faz: Math.random() * 6, vurgu: 0 };
 }
-yukle(YUZUKLER["kor-halka"].dosya).then((g) => { tek = hazirla("kor-halka", g); return Promise.all([...grup("elf"), ...grup("cuce"), ...grup("insan")].map((k) => yukle(YUZUKLER[k].dosya).then((g) => { Y[k] = hazirla(k, g); }))); }).catch((e) => console.error("Model yüklenemedi", e));
+Promise.all([yukle(YUZUKLER["kor-halka"].dosya), ortamHazir]).then(([g, o]) => { ortam = o; tek = hazirla("kor-halka", g); return Promise.all([...grup("elf"), ...grup("cuce"), ...grup("insan")].map((k) => yukle(YUZUKLER[k].dosya).then((g) => { Y[k] = hazirla(k, g); }))); }).then(() => { cizer.setRenderTarget(ana.renderTarget1); const p = cizer.compileAsync(sahne, kamera); cizer.setRenderTarget(null); return p; }).catch((e) => console.error("Model yüklenemedi", e));
 
 // ---------- kazan cüceler ----------  dört pozluk çizim; [görseldeki x, y (px), boy, yön]
 const SEKI = [[318, 588, 0.172, -1], [212, 300, 0.128, -1], [1030, 588, 0.172, 1], [1118, 300, 0.128, 1]], kareDoku = new THREE.TextureLoader().load("arkaplan/katman/cuce-kazici.webp"); kareDoku.colorSpace = THREE.SRGBColorSpace;
@@ -249,7 +247,7 @@ function baslikYaz() {                    // logodaki düzen: iri L, R, S; üst 
 }
 
 // ---------- yazıtın ışıması ----------
-const hedef = () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }), korC = new EffectComposer(cizer), ana = new EffectComposer(cizer, hedef()); korC.renderToScreen = false;
+const hedef = () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }), korC = new EffectComposer(cizer, hedef()), ana = new EffectComposer(cizer, hedef()); korC.renderToScreen = false;
 korC.addPass(new RenderPass(sahne, kamera)); korC.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), 0.55, 0.45, 0)); ana.addPass(new RenderPass(sahne, kamera));
 const mix = new ShaderPass(new THREE.ShaderMaterial({ uniforms: { a: { value: null }, b: { value: korC.renderTarget2.texture }, g: { value: 0 } }, vertexShader: "varying vec2 u; void main() { u = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }", fragmentShader: "uniform sampler2D a, b; uniform float g; varying vec2 u; void main() { gl_FragColor = texture2D(a, u) + vec4(texture2D(b, u).rgb * g, 0.0); }" }), "a"); ana.addPass(mix); ana.addPass(new OutputPass());
 const film = new ShaderPass({ uniforms: { tDiffuse: { value: null }, t: { value: 0 }, oran: { value: 1 }, guc: { value: 0 } }, vertexShader: "varying vec2 u; void main() { u = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",      // film greni ve köşe kararması
@@ -347,6 +345,7 @@ cizer.setAnimationLoop(() => {
     d.position.set(L(0.9, px, gel), L(-0.25, py, gel), -26 * uzak * uzak); d.scale.setScalar(tek.olcek * b1);
     const yatik = L(Math.PI / 2 - 0.16, 0.62, buyu); d.rotation.set(yatik + uzak * 9, (sakin ? 0 : Math.sin(t * 0.6) * 0.16 * (1 - buyu)) + uzak * 7, uzak * 3); const elde = suruk?.k === "kor-halka";
     if (!elde) { tek.a += tek.v + (sakin ? 0 : TEK_HIZ * dt); tek.v *= 0.95; tek.egim = (tek.egim ?? 0) * Math.exp(-dt * 0.8); }
+    for (const [m] of tek.metaller) if (m !== kor?.material) { m.envMap = ortam[s < 6.25 ? "ates" : s < 8.95 ? "elf" : s < 11.95 ? "cuce" : s < 14.65 ? "insan" : "ates"].metal; m.envMapIntensity = (1 - 0.7 * Math.max(...[6.25, 8.95, 11.95, 14.65].map((q) => Math.exp(-(((s - q) / 0.14) ** 2))))) * (1 - topla * 0.25); }      // sahne değişirken yansıma da değişir
     d.rotation.x += (tek.egim ?? 0) * buyu; tek.donen.rotation.y = 0.4 + tek.a;
     tekTut.hidden = buyu < 0.9; if (!tekTut.hidden) tekTut.style.cssText = `left:${(px / oran + 0.5) * en}px;top:${(0.5 - py) * boy}px;width:${b1 * boy}px;height:${b1 * boy * 0.78}px`;
     if (kor) { const m = kor.material, n = 0.9 + 0.1 * Math.sin(t * 1.7) + 0.05 * Math.sin(t * 5.3); m.color.lerpColors(altin, komur, isi); m.metalness = 1 - isi; m.emissiveIntensity = (1.5 + parla * 2.0) * isi * n; m.opacity = kis(isi * 3); kor.visible = isi > 0.01; } }
@@ -358,7 +357,7 @@ cizer.setAnimationLoop(() => {
   if (kor2 > 0.2 && !sakin) for (kozSay += dt * 34 * kor2; kozSay > 1; kozSay--) koz();
   if (ocak > 0.4 && t > sonraki) { Math.random() < 0.3 ? ses?.tas() : ses?.cekic(0.45); sonraki = t + 1.2 + Math.random() * 1.8; }
   for (let i = 0; i < KN; i++) if (ko[i] > 0) { kv[i * 3 + 1] -= agir[i] * dt; if (agir[i] < 0) kv[i * 3] += Math.sin(t * 3 + i) * 0.25 * dt; for (let j = 0; j < 3; j++) kp[i * 3 + j] += kv[i * 3 + j] * dt; ko[i] = Math.max(0, ko[i] - dt * (agir[i] < 0 ? 0.42 : 1.5)); } kg.attributes.position.needsUpdate = kg.attributes.omur.needsUpdate = true;
-  alevIsik.intensity = ates * (3.2 + Math.sin(t * 9) * 0.5 + Math.sin(t * 5.3) * 0.5) + ocak * 0.9 + parla * 1.6; yazitIsik.position.set(px, py, 0.12); yazitIsik.intensity = topla * 0.25 + parla * (2.2 + (sakin ? 0 : Math.sin(t * 7) * 0.25 + Math.sin(t * 4.1) * 0.25)); onIsik.intensity = 0.5 * (1 - topla * 0.7); ustIsik.color.setHex(sehir > 0.5 ? 0xffdca0 : ocak > 0.5 ? 0x9fc4ff : orman > 0.5 ? 0xffe9c4 : 0xffe2c0); ustIsik.intensity = (0.9 + sehir * 1.3 + orman * 1.0) * (1 - topla * 0.6);
+  alevIsik.intensity = ates * (3.2 + Math.sin(t * 9) * 0.5 + Math.sin(t * 5.3) * 0.5) + ocak * 0.3 + parla * 1.6; yazitIsik.position.set(px, py, 0.12); yazitIsik.intensity = topla * 0.25 + parla * (2.2 + (sakin ? 0 : Math.sin(t * 7) * 0.25 + Math.sin(t * 4.1) * 0.25)); onIsik.intensity = 0.5 * (1 - topla * 0.7); ustIsik.color.setHex(sehir > 0.5 ? 0xffdca0 : ocak > 0.5 ? 0x9fc4ff : orman > 0.5 ? 0xffe9c4 : 0xffe2c0); ustIsik.intensity = (0.9 + sehir * 1.3 + orman * 1.0) * (1 - topla * 0.6);
 
   for (const [ad, [a, b, c, d]] of Object.entries(ACIKLAMA)) { const o = S(a, b, s) * (1 - S(c, d, s)); saydam("#b-" + ad, o); if (ad !== "son") saydam("#g-" + ad, o); $("#b-" + ad).style.transform = sakin ? "" : `translateY(${((1 - S(a, b, s)) * 22 - S(c, d, s) * 22).toFixed(1)}px)`; }
   const kn = S(...Z.kunye, s); saydam("#kunye", kn);

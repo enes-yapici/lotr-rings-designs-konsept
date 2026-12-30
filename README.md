@@ -21,14 +21,21 @@ Three.js ve yazı tipleri internetten yüklenir.
 | `index.html` | Sayfa; akış ve süreler içindeki `Z` çizelgesinde |
 | `sesler.js` | Bölüm sesleri (tarayıcıda üretilir) |
 | `yuzukler.js` | Yüzük metinleri ve taş gölgelendiricisi |
+| `metal.js` | Metal gölgelendiricisi ve her sahnenin yansıma ortamı |
 | `*.glb` / `*.blend` | Yüzük modelleri ve kaynakları |
 | `build_*.py` | Yüzükleri kuran Blender betikleri |
+| `gercekci.py` | `.blend` dosyasından son `.glb`'yi üretir: kenar yuvarlama, girinti gölgesi, aşınma |
 | `katmanlar.js` | Arka plan sahneleri: derinlik katmanları, sis, alev, su |
 | `arkaplan/gemini/` | Gemini ile üretilen özgün görseller ve komutları (`KOMUTLAR.md`) |
 | `arkaplan/kes.js` | Görsellerin zeminini silip `arkaplan/katman/` altına saydam webp yazar: `node arkaplan/kes.js` |
 | `tasarim/` | Tasarım özeti ve kuralları |
 
-Bir yüzüğü yeniden üretmek için: `Blender -b --factory-startup -P build_dwarf.py -- 3`.
+Bir yüzüğü yeniden üretmek için iki adım gerekir (`build_*.py` ham modeli yazar, `gercekci.py` son hâline getirir):
+
+    Blender -b --factory-startup -P build_dwarf.py -- 3
+    Blender -b --factory-startup -P gercekci.py -- dwarf_3
+
+Tek Yüzük (`kor_halka`) ikinci adıma girmez.
 `build_kor_halka.py`, depoda olmayan `fonts/tengwar-annatar-glaemunicode-italic.ttf` dosyasını ister ([Glaemscribe](https://github.com/BenTalagan/glaemscribe) deposunda, `fonts/build/ttfs`).
 
 ## Notlar
